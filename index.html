@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IncidentIQ</title>
+<style>
+*{box-sizing:border-box}body{background:#101b23;color:#f5f3e9;font:17px/1.45 system-ui;margin:4vh auto;padding:0 5%;max-width:1280px}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+b,small{color:#89ead1}small{font:600 14px monospace;letter-spacing:1.2px}header{font-size:26px;border-bottom:1px solid #40515d;padding-bottom:18px}
+h1{font-size:clamp(26px,4vw,44px);margin:10px 0;letter-spacing:-1px}p,li{color:#cad7df}article,aside{padding:25px;background:#1b2b37;border-radius:16px;border:1px solid #334553}
+main{display:grid;grid-template-columns:1.3fr 1fr;gap:20px;margin:20px 0}
+button,select{background:#263e4e;color:white;border:none;border-radius:8px;font:inherit;padding:11px 17px;cursor:pointer}
+button:hover{outline:2px solid white}button:disabled{opacity:.55}#approve{background:#92f3cf;color:#102b29;font-weight:650}
+nav{margin-top:24px}li{margin:7px 0}h2{font-size:24px}footer{color:#bfd2dd;font-size:15px}#status{color:#ffca86} @media(max-width:760px){main{display:block}aside{margin-top:15px}}
+</style>
+<header><strong><b>▥</b> IncidentIQ</strong><small id="mode">CONNECTING</small></header>
+<nav><select aria-label="Ticket" id="ticket"></select><button id="repeat">Open next similar ticket →</button></nav>
+<p id="meta"></p><h1 id="issue"></h1>
+<main><article><small id="status"></small><h2 id="fix"></h2><p id="note"></p><button id="approve">Approve & share fix</button></article>
+<aside><small>DECISION TRACE</small><ol id="trace"></ol></aside></main>
+<footer id="metrics"></footer><p><small>36 SYNTHETIC TICKETS &nbsp; / &nbsp; RULE-BASED AGENTS</small><br>Time measures backend processing. Tokens count words and punctuation in the selected context. No model billing.</p>
+<script>
+const el=id=>document.getElementById(id), list=el('ticket'), first={};
+for(let i=0;i<36;i++)list.add(new Option('#'+(401+i)+'  ·  '+['Checkout','Identity','Exports','Billing','Webhooks','Search'][i%6],i))
+async function run(approve=false){
+ const i=+list.value;
+ document.querySelectorAll('button,select').forEach(b=>b.disabled=true);
+ el('status').textContent='SEARCHING…';
+ try{
+ const r=await (await fetch('/run',{method:'POST',body:JSON.stringify({i,approve})})).json();
+ if(r.error)throw Error(r.error);
+ const t=r.ticket;
+ el('mode').textContent=r.mode;
+ el('meta').textContent=t.region+'   /   '+t.service+'   /   Agent '+t.agent;
+ el('issue').textContent=t.issue;
+ el('status').textContent=r.source?'VERIFIED MATCH · #'+r.source.id:r.approved?'SAVED TO SHARED MEMORY':'NO VERIFIED MATCH · REVIEW REQUIRED';
+ el('fix').textContent=r.fix;
+ el('note').textContent=r.source?'Learned by '+r.source.agent+' in '+r.source.region+'. '+t.agent+' can reuse this remedy.':r.approved?'Open a similar ticket to test the handoff.':'Confirm the specialist’s recommendation before another agent can use it.';
+ el('approve').hidden=!!r.source||r.approved;
+ el('trace').replaceChildren(...r.steps.map(s=>{let l=document.createElement('li');l.textContent=s;return l}));
+ const summary=r.steps.length+' steps · '+r.tokens+' tokens · '+r.ms+' ms';
+ if(r.approved)first[t.id]=summary;
+ el('metrics').textContent=(r.source&&first[r.source.id]?'First resolution  '+first[r.source.id]+'    →    ':'')+'Current  '+summary;
+ }catch(e){el('status').textContent=e.message;el('approve').hidden=true;for(let id of ['trace','fix','metrics','issue','note','meta'])el(id).textContent=''}
+ finally{document.querySelectorAll('button,select').forEach(b=>b.disabled=false)}
+}
+list.onchange=()=>run();el('repeat').onclick=()=>{list.value=(+list.value+6)%36;run()};el('approve').onclick=()=>run(true);run()
+</script>
