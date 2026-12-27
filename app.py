@@ -20,7 +20,10 @@ def meko(command,text):
     args=['meko-cli',command,text,'--datapack',PACK,'--json']
     if command=='search':
         args+=['--limit','8']
-    result=subprocess.run(args,capture_output=True,text=True,timeout=30,check=True)
+    result=subprocess.run(args,capture_output=True,text=True,timeout=60)
+    if result.returncode:
+        print(result.stderr,file=sys.stderr)
+        result.check_returncode()
     return json.loads(result.stdout)
 
 def handle(i,approve=False):
@@ -29,12 +32,15 @@ def handle(i,approve=False):
     service,a,b,check,fix=CASES[i%6]
     query=f"IncidentIQ {service} {t['issue']} {a}"
     hits=cache if LOCAL else meko('search',query)
-    data=json.dumps(hits,ensure_ascii=False)
+    memories = hits if LOCAL else [m['memory'] for m in (hits['results'].get('memory') or [])]
+    matched_rank = None
     source=None
     for ticket in TICKETS:
         if ticket['service']!=service: continue
         marker=f"IQ1 approved #{ticket['id']} by {ticket['agent']} | {service} | {fix}"
-        if marker in data:
+        matched_rank = next((rank for rank, note in enumerate(memories, 1)
+                             if note.startswith(marker + ' Symptoms: ')), None)
+        if matched_rank:
             source=ticket
             break
     steps=['Search shared context','Check service and approved remedy']
@@ -49,7 +55,7 @@ def handle(i,approve=False):
             if LOCAL: cache.append(note)
             else: meko('add_memory',note)
             steps+=['Save approved memory']
-    return dict(ticket=t,steps=steps,fix=fix,source=source,approved=approve and not source,
+    return dict(rank=matched_rank,candidates=len(memories),ticket=t,steps=steps,fix=fix,source=source,approved=approve and not source,
                 mode='Local fixture' if LOCAL else 'Meko · '+PACK,
                 tokens=len(re.findall(r'\w+|[^\w\s]',context)),
                 ms=round((time.perf_counter()-start)*1000,3))

@@ -36,6 +36,7 @@ async function run(approve=false){
  el('trace').replaceChildren(...r.steps.map(s=>{let l=document.createElement('li');l.textContent=s;return l}));
  const summary=r.steps.length+' steps · '+r.tokens+' tokens · '+r.ms+' ms';
  if(r.approved)first[t.id]=summary;
+ el('trace').firstChild.textContent+=' · '+r.candidates+' memories'+(r.rank?' · match #'+r.rank:'');
  el('metrics').textContent=(r.source&&first[r.source.id]?'First resolution  '+first[r.source.id]+'    →    ':'')+'Current  '+summary;
  }catch(e){el('status').textContent=e.message;el('approve').hidden=true;for(let id of ['trace','fix','metrics','issue','note','meta'])el(id).textContent=''}
  finally{document.querySelectorAll('button,select').forEach(b=>b.disabled=false)}
